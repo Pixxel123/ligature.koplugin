@@ -387,7 +387,7 @@ the finger than the words meant.
 
 - Pause while tapping out a word and the row offers words that finish it.
 - Tap ⌫ right after a swipe and the whole word goes. Slide left from ⌫ to
-  delete more words.
+  delete more words. Tap Undo in the row to get them back.
 - A second finger touching the screen no longer cuts a swipe short.
 - A swipe that only touches one letter types that letter.
 - Fast tapping doesn't turn into swiped words.
@@ -427,6 +427,14 @@ isn't learned. Sliding left from
 more for each key width, up to 50, never past the start of the line. While
 you slide, the words that will go are shown inverted, and lifting deletes
 them.
+
+After a slide from ⌫ deletes words, the middle of the suggestion row
+shows Undo. A tap puts the words and the cursor back. It uses KOReader's
+own "Undo last deletion", so it undoes one deletion. Undo goes away when
+you type a character, delete again, or move the cursor with the keyboard.
+It also goes away when a swipe starts, you switch language, or the
+keyboard closes. A text box from another plugin that saves no deletion
+gets no Undo box.
 
 A thumb resting on the edge of the screen mid-swipe used to be paired with
 the swiping finger into a two-finger gesture, and the swipe ended part-way
@@ -551,6 +559,7 @@ than 3 seconds, so it mostly comes at the end of a sentence.
 - The row clears its e-ink ghosting every few changes.
 - All four slots are used for words. The language is shown on the space
   bar instead.
+- After a slide from ⌫ deletes words, the middle of the row shows Undo.
 - The top suggestion is in bold.
 
 Blocked words are listed under `Tools → Ligature → Manage dictionaries →

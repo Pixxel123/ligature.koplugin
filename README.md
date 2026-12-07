@@ -69,6 +69,7 @@ with every gesture. You can find that page later under
 | Tap + in the suggestions | Adds the word you typed to your personal words |
 | Tap ⌫ right after a swipe | Deletes the whole swiped word |
 | Slide left from ⌫ | Deletes more words the further you slide |
+| Tap Undo in the suggestions | Puts back the words the slide deleted |
 | Slide along space | Moves the text cursor |
 | Hold space | Switches to your next language, and to its keyboard layout, if you have more than one |
 | Hold 🌐, then lift | Switches the one-handed keyboard on or off |
@@ -273,7 +274,7 @@ the numbers.
 
 - Pause while tapping out a word and the row offers words that finish it.
 - Tap ⌫ right after a swipe and the whole word goes. Slide left from ⌫ to
-  delete more words.
+  delete more words. Tap Undo in the row to get them back.
 - A second finger touching the screen no longer cuts a swipe short.
 - A swipe that only touches one letter types that letter.
 - Fast tapping doesn't turn into swiped words.
@@ -295,6 +296,7 @@ the numbers.
 - The row clears its e-ink ghosting every few changes.
 - All four slots are used for words. The language is shown on the space
   bar instead.
+- After a slide from ⌫ deletes words, the middle of the row shows Undo.
 - The top suggestion is in bold.
 
 [Details](docs/how-it-works.md#suggestion-row)
