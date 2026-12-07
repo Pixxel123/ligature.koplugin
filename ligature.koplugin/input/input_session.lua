@@ -12,6 +12,10 @@ function InputSession:new()
         failed_signature = nil,
         personal_offer = nil,
         completion = nil,
+        -- The deletion a slide from backspace made, while the text box
+        -- still holds it to undo: the box's undo_charlist at the time.
+        -- No other box can hold the same table.
+        undo = nil,
     }, self)
 end
 
@@ -27,6 +31,7 @@ function InputSession:setCompletions(candidates, completion)
     self.completion = completion
     self.last_insert = nil
     self.personal_offer = nil
+    self.undo = nil
 end
 
 function InputSession:getCompletion()
@@ -75,6 +80,21 @@ function InputSession:clearPersonalOffer()
     return had_offer
 end
 
+function InputSession:getUndo()
+    return self.undo
+end
+
+function InputSession:setUndo(undo)
+    self.undo = undo
+end
+
+-- Drops the undo, if there is one; true when it did.
+function InputSession:clearUndo()
+    local had_undo = self.undo ~= nil
+    self.undo = nil
+    return had_undo
+end
+
 function InputSession:hasCandidateState()
     return self.candidates ~= nil or self.failed_signature ~= nil
 end
@@ -83,7 +103,7 @@ end
 function InputSession:isClear()
     return self.candidates == nil and self.last_insert == nil
         and self.personal_offer == nil and self.completion == nil
-        and self.failed_signature == nil
+        and self.failed_signature == nil and self.undo == nil
 end
 
 function InputSession:clear(keep_failed)
@@ -91,6 +111,7 @@ function InputSession:clear(keep_failed)
     self.last_insert = nil
     self.personal_offer = nil
     self.completion = nil
+    self.undo = nil
     if not keep_failed then
         self.failed_signature = nil
     end
@@ -114,6 +135,7 @@ function InputSession:recordInsert(signature, candidates, previous_word,
     self.candidates = candidates
     self.completion = nil
     self.personal_offer = nil
+    self.undo = nil
     self.failed_signature = signature
     self.last_insert = {
         text = inserted,

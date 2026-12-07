@@ -778,7 +778,15 @@ function InputController:_takeDoubleSpace(keyboard, key)
     return previous ~= nil and not previous:match("^[%s%p]$")
 end
 
+-- Takes the Undo box off the row once an edit has made it stale.
+function InputController:dropUndo(keyboard)
+    if keyboard.swype_mvp_session:clearUndo() then
+        keyboard:_swypeRefreshCandidateRow()
+    end
+end
+
 function InputController:addChar(keyboard, key, keep_swype_candidates)
+    self:dropUndo(keyboard)
     local profile = keyboard.swype_mvp_normalization_profile
     if self.time and (self.normalization:normalizeChar(key, profile)
             or key:match("^%d$")) then
@@ -891,6 +899,7 @@ function InputController:addChar(keyboard, key, keep_swype_candidates)
 end
 
 function InputController:delChar(keyboard)
+    self:dropUndo(keyboard)
     keyboard.swype_mvp_space_charpos = nil
     keyboard.swype_mvp_pending_space = nil
     if self:rejectLastInsert(keyboard) then
@@ -924,12 +933,46 @@ function InputController:deleteBefore(keyboard, from)
     keyboard.swype_mvp_pending_space = nil
     keyboard.swype_mvp_tapped_word = nil
     keyboard:_swypeReset()
-    self:clearCandidateRow(keyboard)
+    self:clearCandidateState(keyboard)
     local inputbox = keyboard.inputbox
-    if from < inputbox.charpos then
+    local deleted = from < inputbox.charpos
+    local saved = inputbox.undo_charlist
+    if deleted then
         deleteRange(inputbox, from)
     end
+    -- The text box keeps the deletion for its own undo; a box that saved
+    -- nothing new leaves the older one in place, which is not ours.
+    local offer = deleted and inputbox.delSelection
+        and inputbox.undoLastDeletion and inputbox.undo_charlist ~= nil
+        and inputbox.undo_charlist ~= saved
+    if offer then
+        keyboard.swype_mvp_session:setUndo(inputbox.undo_charlist)
+    end
+    keyboard:_swypeRefreshCandidateRow()
+    if offer then
+        -- _afterManualEdit is skipped: its timer reads the whole text, so
+        -- with the cursor mid-text the add-word offer would replace the
+        -- Undo box.
+        return
+    end
     self:_afterManualEdit(keyboard, false)
+end
+
+-- Puts back what the last slide from backspace deleted, through the text
+-- box's own undo. Does nothing if the text box has saved a newer
+-- deletion since; true when it restored the text.
+function InputController:undoDelete(keyboard)
+    local undo = keyboard.swype_mvp_session:getUndo()
+    keyboard.swype_mvp_space_charpos = nil
+    keyboard.swype_mvp_pending_space = nil
+    keyboard.swype_mvp_tapped_word = nil
+    self:clearCandidateRow(keyboard)
+    local inputbox = keyboard.inputbox
+    if undo == nil or inputbox.undo_charlist ~= undo then
+        return false
+    end
+    inputbox:undoLastDeletion()
+    return true
 end
 
 -- The keyboard moved the cursor (an arrow key, or a slide along space).

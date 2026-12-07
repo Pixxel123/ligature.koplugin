@@ -136,6 +136,43 @@ local function newInputBox()
     return box
 end
 
+-- newInputBox that saves deletions the way KOReader's InputText does, for
+-- its own undo.
+local function newUndoInputBox(text)
+    local box = newInputBox()
+    local add, del = box.addChars, box.delChar
+    function box:addChars(chars)
+        add(self, chars)
+        self.undo_charlist = nil
+    end
+    function box:delChar()
+        local removed = self.charlist[self.charpos - 1]
+        del(self)
+        self.undo_charlist = { removed }
+    end
+    function box:delSelection(first, last)
+        self.undo_charpos = self.charpos
+        self.undo_charlist = {}
+        for index = first, last do
+            self.undo_charlist[#self.undo_charlist + 1] = self.charlist[index]
+        end
+        self.undo_startpos = first
+        for index = last, first, -1 do
+            table.remove(self.charlist, index)
+        end
+        self.charpos = first
+    end
+    function box:undoLastDeletion()
+        for offset, char in ipairs(self.undo_charlist) do
+            table.insert(self.charlist, self.undo_startpos + offset - 1, char)
+        end
+        self.charpos = self.undo_charpos
+        self.undo_charlist = nil
+    end
+    box:addChars(text)
+    return box
+end
+
 -- A two-letter trace starting at time start (microseconds), moving dx px.
 local function slide(start, dx)
     local points = {
@@ -731,6 +768,116 @@ it("deletes the words a slide from backspace picked in one step",
     T.eq(session.last_insert, nil, "backspace no longer undoes a swipe")
     T.eq(keyboard.swype_mvp_tapped_word, nil)
     T.truthy(refreshed >= 1, "suggestion row cleared")
+end)
+
+-- A slide from backspace deleted "two three" from "one two three".
+local function undoSetup()
+    local controller = newController()
+    local state = { refreshed = 0, scheduled = 0 }
+    controller.ui_manager.scheduleIn = function()
+        state.scheduled = state.scheduled + 1
+    end
+    local box = newUndoInputBox("one two three")
+    local keyboard = newTypingKeyboard()
+    keyboard.inputbox = box
+    keyboard._swypeReset = function() end
+    keyboard._swypeRefreshCandidateRow = function()
+        state.refreshed = state.refreshed + 1
+    end
+    controller:deleteBefore(keyboard, 5)
+    return controller, keyboard, box, keyboard.swype_mvp_session, state
+end
+
+it("offers undo after a slide deletes words", function()
+    local _, _, box, session, state = undoSetup()
+    T.eq(box:text(), "one ")
+    T.eq(session:getUndo(), box.undo_charlist)
+    T.eq(state.refreshed, 1, "one row refresh a slide")
+end)
+
+it("puts the words and the cursor back on undo", function()
+    local controller, keyboard, box, session = undoSetup()
+    T.eq(controller:undoDelete(keyboard), true)
+    T.eq(box:text(), "one two three")
+    T.eq(box.charpos, 14)
+    T.eq(session:getUndo(), nil)
+end)
+
+it("offers no undo in a text box that saves no deletion", function()
+    local box = newInputBox()
+    box:addChars("one two three")
+    function box:delSelection(first, last)
+        for index = last, first, -1 do
+            table.remove(self.charlist, index)
+        end
+        self.charpos = first
+    end
+    local keyboard = newTypingKeyboard()
+    keyboard.inputbox = box
+    keyboard._swypeReset = function() end
+    newController():deleteBefore(keyboard, 5)
+    T.eq(box:text(), "one ")
+    T.eq(keyboard.swype_mvp_session:getUndo(), nil)
+end)
+
+it("offers no undo when the slide saved no new deletion", function()
+    local box = newUndoInputBox("one two three")
+    box.undo_charlist = { "old" }
+    function box:delSelection(first, last)
+        for index = last, first, -1 do
+            table.remove(self.charlist, index)
+        end
+        self.charpos = first
+    end
+    local keyboard = newTypingKeyboard()
+    keyboard.inputbox = box
+    keyboard._swypeReset = function() end
+    newController():deleteBefore(keyboard, 5)
+    T.eq(box:text(), "one ")
+    T.eq(keyboard.swype_mvp_session:getUndo(), nil)
+end)
+
+it("starts no add-word offer while undo is shown", function()
+    local _, _, _, _, state = undoSetup()
+    T.eq(state.scheduled, 0)
+end)
+
+it("drops undo when a letter is typed", function()
+    local controller, keyboard, box, session = undoSetup()
+    controller:addChar(keyboard, "x")
+    T.eq(session:getUndo(), nil)
+    T.eq(controller:undoDelete(keyboard), false)
+    T.eq(box:text(), "one x")
+end)
+
+it("drops undo on backspace", function()
+    local controller, keyboard, box, session = undoSetup()
+    controller:delChar(keyboard)
+    T.eq(session:getUndo(), nil)
+    T.eq(controller:undoDelete(keyboard), false)
+    T.eq(box:text(), "one")
+end)
+
+it("drops undo when the cursor moves", function()
+    local controller, keyboard, _, session, state = undoSetup()
+    controller:cursorMoved(keyboard)
+    T.eq(session:getUndo(), nil)
+    T.eq(state.refreshed, 2)
+end)
+
+it("leaves a deletion made elsewhere alone", function()
+    local controller, keyboard, box = undoSetup()
+    box:delSelection(1, 2)
+    T.eq(controller:undoDelete(keyboard), false)
+    T.eq(box:text(), "e ")
+end)
+
+it("redraws the row once when it drops an undo", function()
+    local controller, keyboard, _, session, state = undoSetup()
+    controller:dropUndo(keyboard)
+    controller:dropUndo(keyboard)
+    T.eq(session:getUndo(), nil)
+    T.eq(state.refreshed, 2, "1 slide + 1 drop")
 end)
 
 -- Some plugins give the keyboard their own input box rather than
