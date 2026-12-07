@@ -140,8 +140,69 @@ end)
 
 it("lists the words the row shows", function()
     local words = T.load("candidate_row").words(
-        { { word = "one" }, { word = "two" } }, nil, 4)
+        { { word = "one" }, { word = "two" } }, nil)
     T.eq(table.concat(words, "|"), "one|two| | ")
-    local offer = T.load("candidate_row").words({}, { word = "zyx" }, 4)
+    local offer = T.load("candidate_row").words({}, { word = "zyx" })
     T.eq(table.concat(offer, "|"), "zyx|+| | ")
+end)
+
+-- The row as it is while the session holds an undo.
+local function createUndo(on_undo, on_select, measure)
+    local VirtualKey = {}
+    function VirtualKey:new(options) return options end
+    return T.load("candidate_row"):create{
+        HorizontalGroup = { new = function() return {} end },
+        VirtualKey = VirtualKey,
+        CandidateWidths = T.load("candidate_widths"),
+        width = 424, height = 40, key_padding = 2, padding = 2,
+        horizontal_padding = {},
+        candidates = {},
+        undo = true,
+        on_undo = on_undo,
+        measure = measure or function() return 0 end,
+        pad = 0,
+        fit_label = function() end,
+        on_select_candidate = on_select,
+    }
+end
+
+it("shows Undo alone in the middle box of three", function()
+    local row = createUndo()
+    T.eq(#row.keys, 3)
+    T.eq(row.keys[1].label, " ")
+    T.eq(row.keys[3].label, " ")
+    T.eq(row.keys[2].label, T.load("candidate_row").UNDO_LABEL)
+end)
+
+it("makes the Undo box the bold one", function()
+    local row = createUndo()
+    T.eq(row.keys[2].ligature_bold, true)
+    T.eq(row.keys[1].ligature_bold, nil)
+end)
+
+it("undoes on a tap in the middle box only", function()
+    local undone, selected = 0, 0
+    local row = createUndo(function() undone = undone + 1 end,
+        function() selected = selected + 1 end)
+    row.keys[1].callback()
+    row.keys[3].callback()
+    T.eq(undone, 0)
+    T.eq(selected, 0)
+    row.keys[2].callback()
+    T.eq(undone, 1)
+    T.eq(selected, 0)
+end)
+
+it("keeps the row as wide with three boxes as with four", function()
+    local function measure(word) return word == " " and 0 or #word * 10 end
+    local w3, w4 = {}, {}
+    for index, key in ipairs(createUndo(nil, nil, measure).keys) do
+        w3[index] = key.width
+    end
+    local row = createSized({ { word = "one" } }, {})
+    for index, key in ipairs(row.keys) do w4[index] = key.width end
+    T.eq(#w4, 4)
+    -- Widths plus key gaps: the adapter swaps rows in place.
+    T.eq(w3[1] + w3[2] + w3[3] + 2 * 2,
+        w4[1] + w4[2] + w4[3] + w4[4] + 3 * 2)
 end)

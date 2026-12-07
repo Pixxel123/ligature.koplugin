@@ -716,6 +716,11 @@ function KoreaderAdapter:install(VirtualKeyboard)
         self:_swypeCancelBucketPrefetch()
         self:_swypeCommitPendingContext()
         self:_swypeSaveContext()
+        -- The keyboard object is used again when the text box reopens it,
+        -- so the Undo box must be off the row by then.
+        if self.swype_mvp_session:clearUndo() then
+            self:_swypeRebuildCandidateRow(false)
+        end
         self:_swypeClearCandidateState()
         self:_swypeRefreshSideBands()
         return original_close_widget(self)
@@ -958,7 +963,7 @@ function KoreaderAdapter:install(VirtualKeyboard)
         local session = self.swype_mvp_session
         local old_keys = self.swype_mvp_candidate_keys or {}
         local words = adapter.candidate_row.words(session:getCandidates(),
-            session:getPersonalOffer(), #old_keys)
+            session:getPersonalOffer(), session:getUndo() ~= nil)
         local same = #old_keys == #words
         for index, key in ipairs(old_keys) do
             same = same and key.label == words[index]
@@ -1002,7 +1007,8 @@ function KoreaderAdapter:install(VirtualKeyboard)
         for _, key in ipairs(old_keys) do
             key:free()
         end
-        if region then
+        -- false: the keyboard is closing, so only swap the row in.
+        if region and refresh_type ~= false then
             -- Clear the old boxes and gaps, then draw the new row there.
             adapter.screen.bb:paintRect(region.x, region.y, region.w,
                 region.h, self.swype_mvp_frame_background)
@@ -1018,6 +1024,9 @@ function KoreaderAdapter:install(VirtualKeyboard)
 
 
     function VirtualKeyboard:_swypeClearCandidateState()
+        -- A swipe starting is an edit: the session would lose the undo
+        -- without a redraw and leave a dead Undo box.
+        adapter.input_controller:dropUndo(self)
         adapter.input_controller:clearCandidateState(self)
     end
 
@@ -1088,6 +1097,10 @@ function KoreaderAdapter:install(VirtualKeyboard)
         return adapter.input_controller:addPersonalWord(self)
     end
 
+    function VirtualKeyboard:_swypeUndoDelete()
+        return adapter.input_controller:undoDelete(self)
+    end
+
     function VirtualKeyboard:_swypeFinalizeSignature(signature, trace_info)
         return adapter.input_controller:finalizeSignature(
             self, signature, trace_info)
@@ -1147,6 +1160,18 @@ function KoreaderAdapter:install(VirtualKeyboard)
                 if before == nil or before ~= inputbox.charpos then
                     adapter.input_controller:cursorMoved(self)
                 end
+            end
+        end
+    end
+
+    -- KOReader's own backspace flick and hold delete text behind the
+    -- controller's back, which ends the undo.
+    for _, name in ipairs({ "delWord", "delToStartOfLine" }) do
+        local original = VirtualKeyboard[name]
+        if original then
+            VirtualKeyboard[name] = function(self, ...)
+                adapter.input_controller:dropUndo(self)
+                return original(self, ...)
             end
         end
     end

@@ -40,6 +40,10 @@ function KeyboardUI:createCandidateRow(keyboard, options)
         end,
         candidates = keyboard.swype_mvp_session:getCandidates(),
         personal_offer = keyboard.swype_mvp_session:getPersonalOffer(),
+        undo = keyboard.swype_mvp_session:getUndo() ~= nil,
+        on_undo = function()
+            keyboard:_swypeUndoDelete()
+        end,
         on_select_candidate = function(index)
             local candidates =
                 keyboard.swype_mvp_session:getCandidates() or {}

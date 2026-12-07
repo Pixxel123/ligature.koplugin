@@ -68,11 +68,13 @@ local function setup(settings)
         gesture_controller = { reset = noop },
         dictionary_controller = { stopWarmUp = noop },
         input_controller = { commitPendingContext = noop,
-            saveContext = noop, clearCandidateState = noop },
+            saveContext = noop, clearCandidateState = noop,
+            dropUndo = noop },
     }:install(VirtualKeyboard)
     local keyboard = setmetatable({
         inputbox = newInputBox(calls),
         swype_mvp_prefetch_controller = { cancel = noop },
+        swype_mvp_session = { clearUndo = noop },
     }, VirtualKeyboard)
     return calls, keyboard
 end
@@ -230,7 +232,15 @@ local function setupRow(candidates, handle_x)
     local new_row = { widget = { new = true }, layout = { new = true },
         keys = {} }
     local VirtualKeyboard = newKeyboardClass(calls)
+    local function noop() end
     T.load("koreader_adapter"):new{
+        -- What onCloseWidget calls.
+        text_highlight = { clear = noop },
+        gesture_controller = { reset = noop },
+        dictionary_controller = { stopWarmUp = noop },
+        input_controller = { commitPendingContext = noop,
+            saveContext = noop, clearCandidateState = noop,
+            dropUndo = noop },
         candidate_row = T.load("candidate_row"),
         keyboard_ui = {
             createCandidateRow = function(_, _, options)
@@ -269,7 +279,9 @@ local function setupRow(candidates, handle_x)
         swype_mvp_session = {
             getCandidates = function() return candidates end,
             getPersonalOffer = function() end,
+            getUndo = function() end,
         },
+        swype_mvp_prefetch_controller = { cancel = noop },
         swype_mvp_candidate_keys = keys,
         swype_mvp_handle = calls.handle,
         swype_mvp_candidate_group = { old_row, "gap" },
@@ -593,4 +605,90 @@ it("counts every cursor key as a move in an input box without charpos",
     keyboard:goToEndOfLine()
     keyboard:scrollDown()
     T.eq(moved(), 3)
+end)
+
+-- The suggestion row as it is while an Undo box is on it.
+local function undoKeys(calls)
+    local keys = {}
+    for index, label in ipairs{ " ", T.load("candidate_row").UNDO_LABEL,
+            " " } do
+        keys[index] = paintedKey(calls, label, 100 + 60 * (index - 1))
+    end
+    return keys
+end
+
+it("goes back to four boxes after the Undo row", function()
+    local calls, keyboard = setupRow({})
+    keyboard.swype_mvp_candidate_keys = undoKeys(calls)
+    T.eq(keyboard:_swypeRebuildCandidateRow("ui"), true)
+end)
+
+it("hands an Undo tap to the input controller", function()
+    local called_with
+    local VirtualKeyboard = newKeyboardClass({})
+    T.load("koreader_adapter"):new{
+        settings = { nilOrTrue = function() return true end },
+        input_controller = {
+            undoDelete = function(_, keyboard)
+                called_with = keyboard
+                return true
+            end,
+        },
+    }:install(VirtualKeyboard)
+    local keyboard = setmetatable({}, VirtualKeyboard)
+    T.eq(keyboard:_swypeUndoDelete(), true)
+    T.eq(called_with, keyboard)
+end)
+
+it("drops the undo as a swipe starts, before the state is cleared",
+        function()
+    local calls = {}
+    local VirtualKeyboard = newKeyboardClass({})
+    T.load("koreader_adapter"):new{
+        settings = { nilOrTrue = function() return true end },
+        input_controller = {
+            dropUndo = function() calls[#calls + 1] = "dropUndo" end,
+            clearCandidateState = function()
+                calls[#calls + 1] = "clearCandidateState"
+            end,
+        },
+    }:install(VirtualKeyboard)
+    setmetatable({}, VirtualKeyboard):_swypeClearCandidateState()
+    T.eq(table.concat(calls, ","), "dropUndo,clearCandidateState")
+end)
+
+it("drops the undo before KOReader's own backspace gestures", function()
+    local calls = {}
+    local VirtualKeyboard = newKeyboardClass({})
+    function VirtualKeyboard:delWord(arg)
+        calls[#calls + 1] = "delWord:" .. tostring(arg)
+    end
+    function VirtualKeyboard:delToStartOfLine()
+        calls[#calls + 1] = "delToStartOfLine"
+    end
+    T.load("koreader_adapter"):new{
+        settings = { nilOrTrue = function() return true end },
+        input_controller = {
+            dropUndo = function() calls[#calls + 1] = "dropUndo" end,
+        },
+    }:install(VirtualKeyboard)
+    local keyboard = setmetatable({}, VirtualKeyboard)
+    keyboard:delWord(true)
+    keyboard:delToStartOfLine()
+    T.eq(table.concat(calls, ","),
+        "dropUndo,delWord:true,dropUndo,delToStartOfLine")
+end)
+
+it("takes the Undo box off the row without painting when the keyboard "
+        .. "closes", function()
+    local calls, keyboard, new_row = setupRow({}, 30)
+    keyboard.swype_mvp_candidate_keys = undoKeys(calls)
+    local cleared = 0
+    keyboard.swype_mvp_session.clearUndo = function()
+        cleared = cleared + 1
+        return cleared == 1
+    end
+    keyboard:onCloseWidget()
+    T.eq(keyboard.swype_mvp_candidate_keys, new_row.keys)
+    T.eq(#calls.painted + #calls.repainted + #calls.dirty, 0)
 end)

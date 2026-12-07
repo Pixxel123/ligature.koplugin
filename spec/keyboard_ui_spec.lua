@@ -33,6 +33,7 @@ local function setup(changes)
     local session = {
         getCandidates = function() end,
         getPersonalOffer = function() end,
+        getUndo = function() end,
     }
     local keyboard = {
         swype_mvp_candidate_keys = keys,
@@ -120,6 +121,7 @@ it("passes the handle on to the candidate row", function()
         swype_mvp_session = {
             getCandidates = function() end,
             getPersonalOffer = function() end,
+            getUndo = function() end,
         },
         _swypeMeasureLabel = function() return 0 end,
         _swypeLabelPad = function() return 0 end,
@@ -155,6 +157,7 @@ it("sizes the candidate row's boxes with the keyboard's measure",
         swype_mvp_session = {
             getCandidates = function() end,
             getPersonalOffer = function() end,
+            getUndo = function() end,
         },
         _swypeMeasureLabel = function(_, word, bold)
             return #word * (bold and 11 or 10)
@@ -188,4 +191,39 @@ it("rebuilds the candidate row when the keyboard can", function()
     ui:refreshCandidateRow(keyboard)
     T.eq(rebuilt, "ui")
     T.eq(#dirty, 0)
+end)
+
+it("passes the undo on to the candidate row", function()
+    local received
+    local ui = T.load("keyboard_ui"):new{
+        candidate_row = {
+            create = function(_, options) received = options end,
+        },
+        candidate_widths = {},
+        confirm_box = {},
+        horizontal_group = {},
+        virtual_key = {},
+        ui_manager = {},
+        gesture_range = {},
+        screen = {},
+    }
+    local undone = 0
+    local keyboard = {
+        swype_mvp_session = {
+            getCandidates = function() end,
+            getPersonalOffer = function() end,
+            getUndo = function() return {} end,
+        },
+        _swypeUndoDelete = function() undone = undone + 1 end,
+        _swypeMeasureLabel = function() return 0 end,
+        _swypeLabelPad = function() return 0 end,
+        _swypeFitLabel = function() end,
+    }
+    ui:createCandidateRow(keyboard, {
+        width = 400, height = 40, key_padding = 2, padding = 2,
+        horizontal_padding = {},
+    })
+    T.eq(received.undo, true)
+    received.on_undo()
+    T.eq(undone, 1)
 end)
