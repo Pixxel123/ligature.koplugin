@@ -717,11 +717,12 @@ function KoreaderAdapter:install(VirtualKeyboard)
         self:_swypeCommitPendingContext()
         self:_swypeSaveContext()
         -- The keyboard object is used again when the text box reopens it,
-        -- so the Undo box must be off the row by then.
-        if self.swype_mvp_session:clearUndo() then
+        -- so the row must be empty by then. The controller's own clear
+        -- paints nothing, unlike the one a swipe starts with.
+        adapter.input_controller:clearCandidateState(self)
+        if self.swype_mvp_candidate_keys then
             self:_swypeRebuildCandidateRow(false)
         end
-        self:_swypeClearCandidateState()
         self:_swypeRefreshSideBands()
         return original_close_widget(self)
     end

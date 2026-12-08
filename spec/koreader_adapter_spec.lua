@@ -68,13 +68,11 @@ local function setup(settings)
         gesture_controller = { reset = noop },
         dictionary_controller = { stopWarmUp = noop },
         input_controller = { commitPendingContext = noop,
-            saveContext = noop, clearCandidateState = noop,
-            dropUndo = noop },
+            saveContext = noop, clearCandidateState = noop },
     }:install(VirtualKeyboard)
     local keyboard = setmetatable({
         inputbox = newInputBox(calls),
         swype_mvp_prefetch_controller = { cancel = noop },
-        swype_mvp_session = { clearUndo = noop },
     }, VirtualKeyboard)
     return calls, keyboard
 end
@@ -239,8 +237,8 @@ local function setupRow(candidates, handle_x)
         gesture_controller = { reset = noop },
         dictionary_controller = { stopWarmUp = noop },
         input_controller = { commitPendingContext = noop,
-            saveContext = noop, clearCandidateState = noop,
-            dropUndo = noop },
+            saveContext = noop,
+            clearCandidateState = function() calls.cleared = true end },
         candidate_row = T.load("candidate_row"),
         keyboard_ui = {
             createCandidateRow = function(_, _, options)
@@ -277,7 +275,9 @@ local function setupRow(candidates, handle_x)
     local old_row = { old = true }
     local keyboard = setmetatable({
         swype_mvp_session = {
-            getCandidates = function() return candidates end,
+            getCandidates = function()
+                return not calls.cleared and candidates or nil
+            end,
             getPersonalOffer = function() end,
             getUndo = function() end,
         },
@@ -684,12 +684,27 @@ it("takes the Undo box off the row without painting when the keyboard "
         .. "closes", function()
     local calls, keyboard, new_row = setupRow({}, 30)
     keyboard.swype_mvp_candidate_keys = undoKeys(calls)
-    local cleared = 0
-    keyboard.swype_mvp_session.clearUndo = function()
-        cleared = cleared + 1
-        return cleared == 1
-    end
     keyboard:onCloseWidget()
     T.eq(keyboard.swype_mvp_candidate_keys, new_row.keys)
     T.eq(#calls.painted + #calls.repainted + #calls.dirty, 0)
+end)
+
+-- KOReader shows the same keyboard object again when the text box
+-- reopens it.
+it("empties the suggestion row without painting when the keyboard closes",
+        function()
+    -- The row shows "one two" and the session still holds them: the row
+    -- changes only if the session is cleared before the rebuild.
+    local calls, keyboard, new_row = setupRow(
+        { { word = "one" }, { word = "two" } }, 30)
+    -- A swipe's clear redraws the row to drop an Undo box.
+    local swipe_clears = 0
+    keyboard._swypeClearCandidateState = function()
+        swipe_clears = swipe_clears + 1
+    end
+    keyboard:onCloseWidget()
+    T.eq(keyboard.swype_mvp_candidate_keys, new_row.keys)
+    T.eq(table.concat(calls.freed, ","), "one,two, , ")
+    T.eq(#calls.painted + #calls.repainted + #calls.dirty, 0)
+    T.eq(swipe_clears, 0)
 end)
