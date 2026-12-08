@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.3
+
+- after a slide left from ⌫ deletes words, the middle of the suggestion
+  row shows Undo, and a tap puts the words back
+- after a swipe, a flick or a hold on ⌫ followed by a tap on ⌫ no longer
+  deletes the wrong text
+- the suggestion row no longer shows old suggestions when the keyboard
+  opens again
+
 ## 1.0.2
 
 - the dictionaries of the ten languages besides English no longer suggest
