@@ -975,6 +975,18 @@ function InputController:undoDelete(keyboard)
     return true
 end
 
+-- KOReader's own backspace flick or hold deleted text through the text
+-- box. As after a slide from backspace, a just-swiped word may be gone:
+-- backspace must no longer undo it, and its word pair is not learned.
+function InputController:textDeleted(keyboard)
+    keyboard.swype_mvp_space_charpos = nil
+    keyboard.swype_mvp_pending_space = nil
+    keyboard.swype_mvp_tapped_word = nil
+    if not keyboard.swype_mvp_session:isClear() then
+        self:clearCandidateRow(keyboard)
+    end
+end
+
 -- The keyboard moved the cursor (an arrow key, or a slide along space).
 -- What was tied to where it was no longer applies: the space a swiped
 -- word was waiting for, a double space, the word being tapped out, and

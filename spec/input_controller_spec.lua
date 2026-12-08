@@ -1023,3 +1023,46 @@ it("leaves the suggestion row alone on a cursor move with nothing to drop",
     controller:cursorMoved(keyboard)
     T.eq(refreshed, 0)
 end)
+
+-- KOReader's own backspace flick and hold delete through the text box,
+-- not through the controller.
+it("stops backspace taking a swiped word back once KOReader's own "
+        .. "backspace gestures delete text", function()
+    local controller = newController()
+    local keyboard = newTypingKeyboard()
+    keyboard._swypeReset = function() end
+    local learned = 0
+    controller.context_model.learn = function() learned = learned + 1 end
+    keyboard.inputbox:addChars("one two ")
+    swipe(controller, keyboard, "three", "there")
+    -- The flick: the text box deletes the swiped word itself.
+    for _ = 1, 5 do
+        keyboard.inputbox:delChar()
+    end
+    controller:textDeleted(keyboard)
+    -- Backspace deletes one character, not the swiped word's length.
+    controller:delChar(keyboard)
+    T.eq(keyboard.inputbox:text(), "one two")
+    T.eq(keyboard.swype_mvp_session:getCandidates(), nil, "suggestions gone")
+    T.eq(learned, 0, "a deleted word's pair is not learned")
+end)
+
+it("drops undo when KOReader's own backspace gestures delete text",
+        function()
+    local controller, keyboard, _, session, state = undoSetup()
+    controller:textDeleted(keyboard)
+    T.eq(session:getUndo(), nil)
+    T.eq(state.refreshed, 2, "1 slide + 1 drop")
+end)
+
+it("leaves the suggestion row alone when KOReader's own backspace "
+        .. "gestures delete text with nothing to drop", function()
+    local controller = newController()
+    local keyboard = newTypingKeyboard()
+    local refreshed = 0
+    keyboard._swypeRefreshCandidateRow = function()
+        refreshed = refreshed + 1
+    end
+    controller:textDeleted(keyboard)
+    T.eq(refreshed, 0)
+end)

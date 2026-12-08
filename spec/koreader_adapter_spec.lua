@@ -657,7 +657,8 @@ it("drops the undo as a swipe starts, before the state is cleared",
     T.eq(table.concat(calls, ","), "dropUndo,clearCandidateState")
 end)
 
-it("drops the undo before KOReader's own backspace gestures", function()
+it("tells the input controller once KOReader's own backspace gestures "
+        .. "have deleted", function()
     local calls = {}
     local VirtualKeyboard = newKeyboardClass({})
     function VirtualKeyboard:delWord(arg)
@@ -669,14 +670,14 @@ it("drops the undo before KOReader's own backspace gestures", function()
     T.load("koreader_adapter"):new{
         settings = { nilOrTrue = function() return true end },
         input_controller = {
-            dropUndo = function() calls[#calls + 1] = "dropUndo" end,
+            textDeleted = function() calls[#calls + 1] = "textDeleted" end,
         },
     }:install(VirtualKeyboard)
     local keyboard = setmetatable({}, VirtualKeyboard)
     keyboard:delWord(true)
     keyboard:delToStartOfLine()
     T.eq(table.concat(calls, ","),
-        "dropUndo,delWord:true,dropUndo,delToStartOfLine")
+        "delWord:true,textDeleted,delToStartOfLine,textDeleted")
 end)
 
 it("takes the Undo box off the row without painting when the keyboard "

@@ -1165,13 +1165,13 @@ function KoreaderAdapter:install(VirtualKeyboard)
     end
 
     -- KOReader's own backspace flick and hold delete text behind the
-    -- controller's back, which ends the undo.
+    -- controller's back.
     for _, name in ipairs({ "delWord", "delToStartOfLine" }) do
         local original = VirtualKeyboard[name]
         if original then
             VirtualKeyboard[name] = function(self, ...)
-                adapter.input_controller:dropUndo(self)
-                return original(self, ...)
+                original(self, ...)
+                adapter.input_controller:textDeleted(self)
             end
         end
     end
